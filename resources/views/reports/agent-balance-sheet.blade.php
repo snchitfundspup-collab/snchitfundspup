@@ -103,7 +103,7 @@
                         <tbody>
                             @foreach ($rows as $row)
                                 <tr>
-                                    <td class="nowrap" data-label="Date & time">{{ $row['at']->format('d M Y, h:i A') }}</td>
+                                    <td class="nowrap" data-label="Date & time">{{ $row['at']->format($row['kind'] === 'expense' ? 'd M Y' : 'd M Y, h:i A') }}</td>
                                     <td data-label="Entry">
                                         @if ($row['link'])
                                             <a href="{{ $row['link'] }}">{{ $row['label'] }}</a>

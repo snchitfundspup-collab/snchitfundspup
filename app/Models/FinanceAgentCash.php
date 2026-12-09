@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
  * the opening balance, money taken from the treasury, money returned to it
  * and money passed from one agent to another; the loans the agent gives
  * (the whole loan out, the processing fee cut from it back in) and the
- * collections they record come from their own tables. An agent's cash book starts at their latest
+ * collections they record and expenses they pay come from their own tables. An agent's cash book starts at their latest
  * opening balance (or, without one, at their first entry here); loans and
  * collections saved before that do not count.
  */
@@ -181,6 +181,23 @@ class FinanceAgentCash extends Model
                 'entry' => null,
                 'in' => $collection->amount,
                 'out' => 0,
+            ]));
+
+        FinanceExpense::query()
+            ->where('paid_by', $agent->id)
+            ->where('spent_on', '>=', $start->entry_at->toDateString())
+            ->oldest('id')
+            ->get()
+            ->each(fn (FinanceExpense $expense) => $rows->push([
+                'at' => $expense->spent_on->endOfDay(),
+                'sort' => '4',
+                'kind' => 'expense',
+                'label' => __('Expense'),
+                'detail' => $expense->description,
+                'link' => null,
+                'entry' => null,
+                'in' => 0,
+                'out' => $expense->amount,
             ]));
 
         $balance = 0;
