@@ -4,6 +4,7 @@ use App\Models\Customer;
 use App\Models\FinanceAgentCash;
 use App\Models\FinanceCapital;
 use App\Models\FinanceCollection;
+use App\Models\FinanceExpense;
 use App\Models\FinanceLoan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -100,6 +101,38 @@ test('the Agent Balance Sheet lists every rupee in and out of one agent, with th
 
     $this->get(route('finance.reports.agent-balance.print', ['agent' => $this->dinesh->id, 'range' => 'today']))->assertOk()->assertSeeText('Dinesh');
     $this->get(route('finance.reports.agent-balance.pdf', ['agent' => $this->dinesh->id, 'range' => 'today']))->assertOk()->assertHeader('content-type', 'application/pdf');
+});
+
+test('finance expenses reduce the payer cash balance on the date spent', function () {
+    $this->travelTo(Carbon::parse('2026-11-27 11:00:00', 'Asia/Kolkata'));
+    $this->actingAs($this->sathiya, 'web');
+
+    $this->dinesh->update(['is_partner' => false]);
+    $this->get(route('finance.expenses.create'))->assertOk()->assertSeeText('Dinesh');
+    $this->post(route('finance.expenses.store'), [
+        'spent_on' => '2026-11-26',
+        'description' => 'Collection bike petrol',
+        'amount' => 250,
+        'paid_by' => $this->dinesh->id,
+        'method' => 'cash',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    FinanceExpense::create(['spent_on' => '2026-11-25', 'description' => 'Before cash book', 'amount' => 100, 'paid_by' => $this->dinesh->id, 'method' => 'cash']);
+    FinanceExpense::create(['spent_on' => '2026-11-26', 'description' => 'Other agent expense', 'amount' => 200, 'paid_by' => $this->ranjith->id, 'method' => 'cash']);
+
+    $query = ['agent' => $this->dinesh->id, 'from' => '2026-11-26', 'to' => '2026-11-26'];
+    $this->get(route('finance.reports.agent-balance', $query))
+        ->assertOk()
+        ->assertViewHas('summary', ['opening' => 0, 'in' => 10300, 'out' => 6450, 'closing' => 3850])
+        ->assertSeeText('Collection bike petrol')
+        ->assertDontSeeText('Before cash book')
+        ->assertDontSeeText('Other agent expense');
+    $this->get(route('finance.reports.agent-balance.print', $query))->assertOk()->assertSeeText('Collection bike petrol');
+    $this->get(route('finance.reports.agent-balance', ['agent' => $this->dinesh->id, 'range' => 'today']))
+        ->assertViewHas('summary', ['opening' => 3850, 'in' => 0, 'out' => 0, 'closing' => 3850]);
+
+    expect(FinanceAgentCash::inHand($this->dinesh))->toBe(3850)
+        ->and(FinanceAgentCash::inHand($this->ranjith))->toBe(29900);
 });
 
 test('an agent sees only their own cash book, loans, collections, customers and reports', function () {

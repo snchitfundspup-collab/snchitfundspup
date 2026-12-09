@@ -87,6 +87,13 @@ class ExpenseController extends Controller
         return $this->model::findOrFail($expense);
     }
 
+    private function payers(): Builder
+    {
+        return $this->model === FinanceExpense::class
+            ? User::query()->where(fn (Builder $query) => $query->active()->orWhere('is_partner', true))->orderBy('name')
+            : User::partners();
+    }
+
     public function index(Request $request): View
     {
         $this->forBusinessOf($request);
@@ -103,7 +110,7 @@ class ExpenseController extends Controller
                 ->withQueryString(),
             'filters' => $filters,
             'summary' => $this->summary($filters),
-            'partners' => User::partners()->get(),
+            'partners' => $this->payers()->get(),
             'ranges' => self::quickRanges(),
         ]);
     }
@@ -117,9 +124,9 @@ class ExpenseController extends Controller
             'expense' => new $this->model([
                 'spent_on' => today(config('app.business_timezone')),
                 'method' => 'cash',
-                'paid_by' => auth()->user()?->is_partner ? auth()->id() : null,
+                'paid_by' => $this->model === FinanceExpense::class || $request->user()?->is_partner ? $request->user()?->id : null,
             ]),
-            'partners' => User::partners()->get(),
+            'partners' => $this->payers()->get(),
         ]);
     }
 
@@ -141,7 +148,7 @@ class ExpenseController extends Controller
         return view('expenses.form', [
             ...$this->businessViewData(),
             'expense' => $this->findExpense($expense),
-            'partners' => User::partners()->get(),
+            'partners' => $this->payers()->get(),
         ]);
     }
 

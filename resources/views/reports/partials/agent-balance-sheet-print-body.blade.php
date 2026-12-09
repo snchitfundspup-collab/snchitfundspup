@@ -25,7 +25,7 @@
     <tbody>
         @forelse ($rows as $row)
             <tr>
-                <td>{{ $row['at']->format('d M Y, h:i A') }}</td>
+                <td>{{ $row['at']->format($row['kind'] === 'expense' ? 'd M Y' : 'd M Y, h:i A') }}</td>
                 <td>{{ $row['label'] }}</td>
                 <td>{{ $row['detail'] ?: '—' }}</td>
                 <td class="amount">@if ($row['in'] > 0)<x-rupees :amount="$row['in']" />@endif</td>
